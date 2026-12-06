@@ -1,173 +1,122 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  ArrowLeft, ArrowUpLeft, BriefcaseBusiness, CheckCircle2, Clock3,
-  GraduationCap, Languages, MapPin, Menu, Search, ShieldCheck,
-  Star, Wrench, Code2, Calculator, Building2, X
-} from "lucide-react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { getSupabase } from "../lib/supabase";
+import type { User } from "@supabase/supabase-js";
 
-type Language = "ar" | "en";
-
-const copy = {
-  ar: {
-    nav: ["الرئيسية", "الخدمات", "الوظائف", "التدريب", "عن مهارة"],
-    login: "تسجيل الدخول", join: "انضم إلينا", eyebrow: "مهارتك تستحق فرصة",
-    headline: "المهارة الحقيقية\nتستحق فرصة حقيقية.",
-    sub: "منصة واحدة تجمع العملاء بالمحترفين، وتفتح أبواب العمل والتدريب لكل صاحب طموح.",
-    find: "ابحث عن خدمة أو تخصص...", search: "ابحث الآن",
-    trusted: "مساحة واحدة للخدمات والوظائف والتعلم",
-    services: "استكشف الخدمات", servicesSub: "اعثر على متخصص مناسب لاحتياجك",
-    all: "عرض كل التخصصات", jobs: "فرص عمل مختارة", jobsSub: "فرص جديدة لأصحاب المهارات",
-    training: "ابدأ رحلتك المهنية", trainingSub: "اتعلم مهارة مطلوبة، قيّم مستواك، واستعد لسوق العمل.",
-    trainingBtn: "اكتشف مسارات التدريب", how: "كيف تعمل مهارة؟",
-    steps: ["حدد احتياجك أو هدفك", "تواصل مع الشخص المناسب", "ابدأ العمل أو رحلة التعلم"],
-    cta: "فرصتك القادمة تبدأ من هنا", ctaSub: "سجّل اهتمامك وكن جزءًا من مجتمع مهارة.",
-    footer: "منصة تربط المهارات بالفرص."
-  },
-  en: {
-    nav: ["Home", "Services", "Jobs", "Academy", "About"],
-    login: "Log in", join: "Join us", eyebrow: "Your skills deserve an opportunity",
-    headline: "Real skills deserve\nreal opportunities.",
-    sub: "One platform connecting clients with professionals while opening doors to jobs and practical learning.",
-    find: "Search for a service or skill...", search: "Search",
-    trusted: "One place for services, jobs and learning",
-    services: "Explore services", servicesSub: "Find the right professional for your needs",
-    all: "Explore all categories", jobs: "Featured opportunities", jobsSub: "New opportunities for skilled people",
-    training: "Build your career path", trainingSub: "Learn an in-demand skill, validate your abilities and get ready for work.",
-    trainingBtn: "Explore learning paths", how: "How MAHARA works",
-    steps: ["Choose a service or goal", "Connect with the right person", "Start working or learning"],
-    cta: "Your next opportunity starts here", ctaSub: "Register your interest and become part of MAHARA.",
-    footer: "Connecting skills with opportunities."
-  }
-};
-
-const categories = [
-  { icon: Wrench, ar: "كهرباء وسباكة", en: "Electrical & Plumbing", descAr: "صيانة وتركيبات منزلية", descEn: "Home repair and installation", color: "blue" },
-  { icon: Code2, ar: "برمجة وتقنية", en: "Programming & IT", descAr: "مواقع وتطبيقات ودعم فني", descEn: "Web, apps and technical support", color: "purple" },
-  { icon: Calculator, ar: "محاسبة وتجارة", en: "Accounting & Business", descAr: "خدمات مالية وإدارية", descEn: "Finance and business services", color: "green" },
-  { icon: Building2, ar: "صيانة وميكانيكا", en: "Maintenance & Mechanics", descAr: "إصلاح وفحص وصيانة", descEn: "Repair, inspection and maintenance", color: "orange" }
-];
-
-const opportunities = [
-  { type: "تقنية", title: "مطور واجهات ويب", company: "فرصة لدى شركة تقنية", location: "عن بُعد / مصر", mode: "Remote" },
-  { type: "حرف ومهن", title: "فني صيانة مبتدئ", company: "فرصة تدريب وتوظيف", location: "السويس، مصر", mode: "On-site" },
-  { type: "إدارة", title: "مساعد محاسب", company: "شركة خدمات تجارية", location: "حسب الاتفاق", mode: "Full-time" }
-];
+type Profile = { id: string; full_name: string; role: "customer"|"professional"|"learner"|"company"|"admin"; city: string; is_verified: boolean };
+type Job = { id: string; title: string; category: string; description: string; city: string; work_mode: string };
+type Course = { id: string; title: string; category: string; description: string; provider_name: string; duration: string };
 
 export default function Home() {
-  const [lang, setLang] = useState<Language>("ar");
-  const [query, setQuery] = useState("");
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [notice, setNotice] = useState("");
-  const t = copy[lang];
-  const isAr = lang === "ar";
+  const supabase = getSupabase();
+  const [user,setUser] = useState<User|null>(null);
+  const [profile,setProfile] = useState<Profile|null>(null);
+  const [jobs,setJobs] = useState<Job[]>([]);
+  const [courses,setCourses] = useState<Course[]>([]);
+  const [mode,setMode] = useState<"login"|"signup">("signup");
+  const [role,setRole] = useState<"customer"|"professional"|"learner">("customer");
+  const [email,setEmail] = useState("");
+  const [password,setPassword] = useState("");
+  const [name,setName] = useState("");
+  const [city,setCity] = useState("السويس");
+  const [service,setService] = useState("كهرباء وسباكة");
+  const [details,setDetails] = useState("");
+  const [notice,setNotice] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [tab,setTab] = useState<"services"|"jobs"|"academy"|"account">("services");
 
-  const filtered = useMemo(() => categories.filter(c =>
-    `${c.ar} ${c.en} ${c.descAr} ${c.descEn}`.toLowerCase().includes(query.toLowerCase())
-  ), [query]);
+  const loadData = useCallback(async (currentUser: User|null) => {
+    if (!supabase || !currentUser) { setProfile(null); setJobs([]); setCourses([]); return; }
+    const [p,j,c] = await Promise.all([
+      supabase.from("profiles").select("id,full_name,role,city,is_verified").eq("id",currentUser.id).maybeSingle(),
+      supabase.from("job_posts").select("id,title,category,description,city,work_mode").eq("status","published").order("created_at",{ascending:false}),
+      supabase.from("courses").select("id,title,category,description,provider_name,duration").eq("is_published",true).order("created_at",{ascending:false})
+    ]);
+    if (p.error) setNotice("تعذر تحميل الملف الشخصي: " + p.error.message);
+    else setProfile(p.data as Profile|null);
+    if (j.error) setNotice("تعذر تحميل الوظائف. راجع إعدادات Data API في Supabase: " + j.error.message);
+    else setJobs((j.data || []) as Job[]);
+    if (c.error) setNotice("تعذر تحميل الدورات. راجع إعدادات Data API في Supabase: " + c.error.message);
+    else setCourses((c.data || []) as Course[]);
+  },[supabase]);
 
-  function handleSearch() {
-    setNotice(query.trim()
-      ? (isAr ? `تم تجهيز البحث عن: ${query}. سيتم ربط النتائج بقاعدة البيانات في المرحلة التالية.` : `Search prepared for: ${query}. Live results will be connected in the next phase.`)
-      : (isAr ? "اكتب الخدمة أو التخصص الذي تبحث عنه أولاً." : "Enter a service or skill to search."));
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({data}) => {
+      setUser(data.session?.user ?? null);
+      if (data.session?.user) void loadData(data.session.user);
+    });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,session) => {
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser) window.setTimeout(() => void loadData(nextUser),0);
+      else { setProfile(null); setJobs([]); setCourses([]); }
+    });
+    return () => subscription.unsubscribe();
+  },[supabase,loadData]);
+
+  async function authSubmit(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    try {
+      if (mode === "signup") {
+        if (role === "professional" && !window.confirm("تأكيد: التسجيل كمحترف متاح للبالغين 18 سنة فأكثر فقط، ولا يتم قبول طلبات العمل قبل مراجعة الهوية والمؤهلات والتحقق الإداري. هل ينطبق ذلك عليك؟")) return;
+        const {data,error} = await supabase.auth.signUp({email,password,options:{data:{full_name:name,city,role}}});
+        if (error) throw error;
+        if (data.session) setNotice("تم إنشاء الحساب وتسجيل الدخول بنجاح.");
+        else setNotice("تم إرسال رابط تأكيد إلى بريدك الإلكتروني. افتح الرسالة لتفعيل الحساب ثم سجّل الدخول.");
+      } else {
+        const {error} = await supabase.auth.signInWithPassword({email,password});
+        if (error) throw error;
+        setNotice("تم تسجيل الدخول.");
+      }
+    } catch(err) { setNotice(err instanceof Error ? err.message : "حدث خطأ غير متوقع."); }
+    finally { setBusy(false); }
   }
 
-  return (
-    <main dir={isAr ? "rtl" : "ltr"}>
-      <header className="site-header">
-        <div className="nav-wrap container">
-          <a className="brand" href="#home" aria-label="MAHARA home">
-            <span className="brand-mark">م</span>
-            <span><b>MAHARA</b><small>{isAr ? "مهارة" : "SKILLS & OPPORTUNITIES"}</small></span>
-          </a>
-          <nav className={`main-nav ${mobileOpen ? "open" : ""}`}>
-            {t.nav.map((item, i) => <a key={item} href={["#home", "#services", "#jobs", "#academy", "#about"][i]} onClick={() => setMobileOpen(false)}>{item}</a>)}
-          </nav>
-          <div className="nav-actions">
-            <button className="language-btn" onClick={() => setLang(isAr ? "en" : "ar")}><Languages size={17}/>{isAr ? "EN" : "عربي"}</button>
-            <button className="login-btn" onClick={() => setNotice(isAr ? "سيتم تفعيل تسجيل الدخول في المرحلة التالية." : "Sign-in will be enabled in the next phase.")}>{t.login}</button>
-            <button className="join-btn" onClick={() => setNotice(isAr ? "سيتم فتح التسجيل عند تجهيز نظام الحسابات." : "Registration will open when accounts are ready.")}>{t.join}<ArrowUpLeft size={16}/></button>
-            <button className="menu-btn" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle menu">{mobileOpen ? <X/> : <Menu/>}</button>
-          </div>
-        </div>
-      </header>
+  async function createRequest(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !user || !profile) { setNotice("سجّل الدخول أولاً لطلب خدمة."); return; }
+    if (!details.trim()) { setNotice("اكتب تفاصيل الخدمة المطلوبة."); return; }
+    setBusy(true);
+    const {error} = await supabase.from("service_requests").insert({requester_id:user.id,service_type:service,details:details.trim(),city:profile.city || city});
+    setBusy(false);
+    if (error) setNotice("لم يتم إرسال الطلب: " + error.message);
+    else { setDetails(""); setNotice("تم إرسال طلبك وحفظه في قاعدة البيانات."); }
+  }
 
-      <section className="hero" id="home">
-        <div className="hero-glow glow-one"/><div className="hero-glow glow-two"/>
-        <div className="container hero-grid">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-dot"/>{t.eyebrow}</div>
-            <h1>{t.headline}</h1>
-            <p className="hero-sub">{t.sub}</p>
-            <div className="search-panel">
-              <Search size={20}/>
-              <input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && handleSearch()} placeholder={t.find}/>
-              <button onClick={handleSearch}>{t.search}<ArrowLeft size={17}/></button>
-            </div>
-            {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Close"><X size={14}/></button></div>}
-            <div className="hero-note"><ShieldCheck size={17}/>{t.trusted}</div>
-          </div>
-          <div className="hero-visual">
-            <div className="visual-card main-visual-card">
-              <div className="visual-top"><span className="live-dot"/> MAHARA NETWORK <span className="visual-menu">•••</span></div>
-              <div className="visual-title">{isAr ? "فرصتك تبدأ بمهارتك" : "Your skills. Your next step."}</div>
-              <div className="visual-stats">
-                <div><b>04</b><span>{isAr ? "مجالات رئيسية" : "Key fields"}</span></div>
-                <div><b>03</b><span>{isAr ? "مسارات للانطلاق" : "Ways to grow"}</span></div>
-                <div><b>02</b><span>{isAr ? "لغتان" : "Languages"}</span></div>
-              </div>
-              <div className="visual-progress"><span/></div>
-              <div className="visual-foot"><span><CheckCircle2 size={15}/> {isAr ? "منظومة فرص متكاملة" : "An opportunity ecosystem"}</span><span>01 / 04</span></div>
-            </div>
-            <div className="float-card float-top"><span className="float-icon blue"><BriefcaseBusiness size={19}/></span><span><b>{isAr ? "فرص عمل" : "Job opportunities"}</b><small>{isAr ? "اكتشف فرصتك التالية" : "Find your next role"}</small></span><ArrowUpLeft size={16}/></div>
-            <div className="float-card float-bottom"><span className="float-icon green"><GraduationCap size={20}/></span><span><b>{isAr ? "تعلّم وتطوّر" : "Learn & grow"}</b><small>{isAr ? "مهارات مطلوبة في السوق" : "In-demand skills"}</small></span><Star size={16} className="gold-star"/></div>
-            <div className="visual-orbit orbit-one"/><div className="visual-orbit orbit-two"/>
-          </div>
-        </div>
-        <div className="container hero-bottom"><span/><p>{isAr ? "المهارات موجودة. إحنا بنوصلها بالفرص." : "Skills are everywhere. We connect them to opportunity."}</p><span/></div>
-      </section>
+  async function apply(jobId:string) {
+    if (!supabase || !user) { setNotice("سجّل الدخول أولاً للتقديم على الوظيفة."); setTab("account"); return; }
+    const {error} = await supabase.from("job_applications").insert({job_id:jobId,applicant_id:user.id});
+    setNotice(error ? "تعذر إرسال التقديم: " + error.message : "تم إرسال طلب التقديم بنجاح.");
+  }
 
-      <section className="section container" id="services">
-        <div className="section-heading"><div><span className="section-kicker">01 / {isAr ? "الخدمات" : "SERVICES"}</span><h2>{t.services}</h2><p>{t.servicesSub}</p></div><a href="#services">{t.all}<ArrowLeft size={16}/></a></div>
-        <div className="category-grid">
-          {(query ? filtered : categories).map((c) => {
-            const Icon = c.icon;
-            return <button className="category-card" key={c.en} onClick={() => setNotice(isAr ? `اخترت تخصص: ${c.ar}. سيتم فتح نتائج المتخصصين بعد توصيل قاعدة البيانات.` : `Selected: ${c.en}. Professional listings will be connected next.`)}>
-              <span className={`category-icon ${c.color}`}><Icon size={24}/></span>
-              <span className="category-title">{isAr ? c.ar : c.en}</span>
-              <span className="category-desc">{isAr ? c.descAr : c.descEn}</span>
-              <span className="card-arrow"><ArrowUpLeft size={17}/></span>
-            </button>;
-          })}
-          {query && filtered.length === 0 && <div className="empty-state">{isAr ? "لا توجد تخصصات مطابقة في التصنيفات التجريبية." : "No matching demo categories found."}</div>}
-        </div>
-      </section>
+  async function enroll(courseId:string) {
+    if (!supabase || !user) { setNotice("سجّل الدخول أولاً للتسجيل في التدريب."); setTab("account"); return; }
+    const {error} = await supabase.from("course_enrollments").insert({course_id:courseId,learner_id:user.id});
+    setNotice(error ? "تعذر التسجيل: " + error.message : "تم تسجيل اهتمامك بالمسار التدريبي.");
+  }
 
-      <section className="jobs-section" id="jobs">
-        <div className="container">
-          <div className="section-heading"><div><span className="section-kicker">02 / {isAr ? "الوظائف" : "CAREER OPPORTUNITIES"}</span><h2>{t.jobs}</h2><p>{t.jobsSub}</p></div><a href="#jobs">{isAr ? "كل الوظائف" : "All jobs"}<ArrowLeft size={16}/></a></div>
-          <div className="jobs-grid">
-            {opportunities.map((job, i) => <article className="job-card" key={job.title}>
-              <div className="job-card-top"><span className={`job-symbol job-${i}`}><BriefcaseBusiness size={20}/></span><span className="job-type">{job.type}</span></div>
-              <h3>{job.title}</h3><p>{job.company}</p>
-              <div className="job-meta"><span><MapPin size={15}/>{job.location}</span><span><Clock3 size={15}/>{job.mode}</span></div>
-              <button onClick={() => setNotice(isAr ? "التقديم على الوظائف سيتم تفعيله بعد إنشاء الحسابات ونظام الطلبات." : "Job applications will be enabled with accounts and applications.")}>{isAr ? "تفاصيل الفرصة" : "View opportunity"}<ArrowLeft size={16}/></button>
-            </article>)}
-          </div>
-          <p className="demo-disclaimer"><ShieldCheck size={15}/>{isAr ? "هذه فرص توضيحية للتصميم وليست إعلانات توظيف فعلية." : "These are illustrative demo listings, not live job vacancies."}</p>
-        </div>
-      </section>
+  async function signOut() {
+    if (!supabase) return;
+    const {error} = await supabase.auth.signOut();
+    setNotice(error ? error.message : "تم تسجيل الخروج.");
+  }
 
-      <section className="academy-section container" id="academy">
-        <div className="academy-copy"><span className="section-kicker">03 / MAHARA ACADEMY</span><h2>{t.training}</h2><p>{t.trainingSub}</p><button className="primary-button" onClick={() => setNotice(isAr ? "سيتم إضافة مسارات التدريب والشركاء في المرحلة الرابعة." : "Training paths and partners will be added in phase four.")}>{t.trainingBtn}<ArrowLeft size={17}/></button></div>
-        <div className="academy-steps">{t.steps.map((step, i) => <div className="academy-step" key={step}><span>0{i+1}</span><b>{step}</b><CheckCircle2 size={19}/></div>)}</div>
-      </section>
+  if (!supabase) return <main className="app-shell" dir="rtl"><header className="app-header"><a className="app-brand" href="#">م <span>MAHARA</span></a></header><section className="app-panel"><h1>مهارة — فرصتك تبدأ بمهارتك</h1><p>الواجهة جاهزة، لكن ربط قاعدة البيانات لم يكتمل بعد.</p><p>أضف في Vercel متغيري البيئة NEXT_PUBLIC_SUPABASE_URL و NEXT_PUBLIC_SUPABASE_ANON_KEY ثم أعد النشر.</p></section></main>;
 
-      <section className="how-section" id="about"><div className="container"><span className="section-kicker">04 / THE MAHARA WAY</span><h2>{t.how}</h2><div className="how-grid">{t.steps.map((step, i) => <div className="how-item" key={step}><span>0{i+1}</span><h3>{step}</h3><div className="how-line"/></div>)}</div></div></section>
-
-      <section className="cta-section container"><div><span className="section-kicker">YOUR NEXT STEP</span><h2>{t.cta}</h2><p>{t.ctaSub}</p></div><button onClick={() => setNotice(isAr ? "سيتم تفعيل التسجيل في مرحلة بناء الحسابات." : "Registration will be enabled in the accounts phase.")}>{t.join}<ArrowLeft size={18}/></button></section>
-      <footer className="footer"><div className="container footer-inner"><a className="brand footer-brand" href="#home"><span className="brand-mark">م</span><span><b>MAHARA</b><small>SKILLS & OPPORTUNITIES</small></span></a><p>{t.footer}</p><span>© 2026 MAHARA. All rights reserved.</span></div></footer>
-    </main>
-  );
+  return <main className="app-shell" dir="rtl">
+    <header className="app-header"><a className="app-brand" href="#">م <span>MAHARA</span></a><nav><button onClick={()=>setTab("services")}>الخدمات</button><button onClick={()=>setTab("jobs")}>الوظائف</button><button onClick={()=>setTab("academy")}>التدريب</button><button onClick={()=>setTab("account")}>حسابي</button></nav><span className="app-user">{profile?.full_name || user?.email || "أهلاً بك"}</span></header>
+    <section className="app-hero"><div><span className="app-kicker">MAHARA • SKILLS & OPPORTUNITIES</span><h1>المهارة الحقيقية<br/>تستحق فرصة حقيقية.</h1><p>اطلب خدمة، اكتشف فرص العمل، وابدأ رحلة تعلّم مهارة جديدة.</p></div><div className="app-hero-card"><b>منظومة مهارة</b><span>الخدمات • الوظائف • التدريب</span><strong>كل مهارة لها فرصة</strong></div></section>
+    {notice && <div className="app-notice" role="status">{notice}<button onClick={()=>setNotice("")}>إغلاق</button></div>}
+    <section className="app-content">
+      {tab==="services" && <div className="app-columns"><div className="app-panel"><h2>اطلب خدمة</h2><p>اكتب احتياجك وحدد المدينة. لا تكتب عنوان منزلك التفصيلي هنا.</p><form onSubmit={createRequest} className="app-form"><label>نوع الخدمة<select value={service} onChange={e=>setService(e.target.value)}><option>كهرباء وسباكة</option><option>صيانة وميكانيكا</option><option>برمجة وتقنية</option><option>محاسبة وتجارة</option><option>أعمال أخرى</option></select></label><label>المدينة<input value={profile?.city || city} onChange={e=>setCity(e.target.value)} /></label><label>تفاصيل الطلب<textarea value={details} onChange={e=>setDetails(e.target.value)} rows={4} placeholder="اشرح الخدمة المطلوبة..." /></label><button className="app-primary" disabled={busy || !user}>{busy?"جارٍ الإرسال...":"إرسال طلب الخدمة"}</button>{!user && <small>يجب تسجيل الدخول قبل إرسال الطلب.</small>}</form></div><div className="app-panel"><h2>كيف تحافظ على سلامتك؟</h2><ul><li>لا تنشر عنوان منزلك أو بياناتك الخاصة.</li><li>التعامل الميداني يكون مع متخصصين بالغين تم التحقق منهم.</li><li>اطلب مساعدة ولي أمرك قبل أي مقابلة أو ترتيب خارج الإنترنت إذا كنت دون 18 سنة.</li><li>لا تدفع أموالاً خارج القنوات الرسمية للمنصة.</li></ul></div></div>}
+      {tab==="jobs" && <div><div className="app-section-title"><h2>فرص العمل المنشورة</h2><button onClick={()=>void loadData(user)}>تحديث القائمة</button></div>{jobs.length===0?<div className="app-panel">لا توجد وظائف منشورة حالياً. ستظهر هنا الوظائف التي تضيفها الجهات المعتمدة.</div>:<div className="app-grid">{jobs.map(job=><article className="app-panel" key={job.id}><span className="app-tag">{job.category || "فرصة عمل"}</span><h3>{job.title}</h3><p>{job.description}</p><small>{job.city} • {job.work_mode}</small><button className="app-primary" onClick={()=>void apply(job.id)}>التقديم على الوظيفة</button></article>)}</div>}</div>}
+      {tab==="academy" && <div><h2>مسارات التدريب</h2>{courses.length===0?<div className="app-panel">لا توجد دورات منشورة حالياً. سيتم عرض المسارات بعد اعتمادها وإضافتها من الإدارة.</div>:<div className="app-grid">{courses.map(course=><article className="app-panel" key={course.id}><span className="app-tag">{course.category}</span><h3>{course.title}</h3><p>{course.description}</p><small>{course.provider_name} • {course.duration}</small><button className="app-primary" onClick={()=>void enroll(course.id)}>سجّل اهتمامك</button></article>)}</div>}</div>}
+      {tab==="account" && <div className="app-columns"><div className="app-panel"><h2>{user?"حسابك":"تسجيل الدخول أو إنشاء حساب"}</h2>{user?<><p>مرحباً {profile?.full_name || user.email}</p><p>نوع الحساب: {profile?.role || "جارٍ التحميل"}</p><p>المدينة: {profile?.city || "غير محددة"}</p><p>حالة التحقق: {profile?.is_verified?"تم التحقق":"لم يتم التحقق بعد"}</p><button className="app-primary" onClick={()=>void signOut()}>تسجيل الخروج</button></>:<form onSubmit={authSubmit} className="app-form"><div className="app-switch"><button type="button" className={mode==="signup"?"selected":""} onClick={()=>setMode("signup")}>إنشاء حساب</button><button type="button" className={mode==="login"?"selected":""} onClick={()=>setMode("login")}>تسجيل الدخول</button></div>{mode==="signup" && <><label>الاسم الكامل<input required value={name} onChange={e=>setName(e.target.value)} /></label><label>نوع الحساب<select value={role} onChange={e=>setRole(e.target.value as typeof role)}><option value="customer">عميل</option><option value="professional">متخصص بالغ (18+)</option><option value="learner">متعلم</option></select></label><label>المدينة<input required value={city} onChange={e=>setCity(e.target.value)} /></label></>}<label>البريد الإلكتروني<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} /></label><label>كلمة المرور<input required type="password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)} /></label><button className="app-primary" disabled={busy}>{busy?"جارٍ التنفيذ...":mode==="signup"?"إنشاء الحساب":"تسجيل الدخول"}</button></form>}</div><div className="app-panel"><h2>معلومات مهمة</h2><p>الحسابات والطلبات تُحفظ في قاعدة بيانات مهارة عند اكتمال إعداد الربط.</p><p>حسابات الشركات والإدارة لا تُمنح من التسجيل العام؛ تعتمدها إدارة المنصة بعد المراجعة.</p><p>لا تشارك كلمة المرور أو رموز التأكيد مع أي شخص.</p></div></div>}
+    </section>
+    <footer className="app-footer">© 2026 MAHARA — منصة تربط المهارات بالفرص.</footer>
+  </main>;
 }
