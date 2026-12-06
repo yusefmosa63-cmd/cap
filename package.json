@@ -2,7 +2,9 @@
   "name": "mahara-platform",
   "version": "0.3.0",
   "private": true,
-  "engines": { "node": ">=20.9.0" },
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -20,6 +22,6 @@
     "@types/node": "22.0.0",
     "@types/react": "19.2.0",
     "@types/react-dom": "19.2.0",
-    "typescript": "5.9.0"
+    "typescript": "5.9.3"
   }
 }
