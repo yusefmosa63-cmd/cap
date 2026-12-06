@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "MAHARA | فرصتك تبدأ بمهارتك",
-  description: "منصة تربط أصحاب المهارات بالعملاء وفرص العمل والتدريب المهني.",
+  title: "MAHARA | مهارة — فرصتك تبدأ بمهارتك",
+  description: "منصة مهارة للخدمات المهنية وفرص العمل والتدريب، باللغة العربية والإنجليزية.",
+  applicationName: "MAHARA",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
